@@ -16,7 +16,7 @@ chrome-extensions/
   │  └─ element-screenshot/
   │     ├─ manifest.json
   │     ├─ background.js
-  │     └─ content.js
+  │     ├─ content.js
   └─ README.md
 ```
 

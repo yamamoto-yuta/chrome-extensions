@@ -2,11 +2,13 @@
   if (window.__elementScreenshotPickerInstalled) return;
   window.__elementScreenshotPickerInstalled = true;
   let overlayHost;
+  let overlayRoot;
   let highlighted;
 
   function stopPicker() {
     overlayHost?.remove();
     overlayHost = undefined;
+    overlayRoot = undefined;
     highlighted = undefined;
     document.removeEventListener("mousemove", onMouseMove, true);
     document.removeEventListener("click", onClick, true);
@@ -20,22 +22,21 @@
   }
 
   function updateHighlight(target) {
-    if (!overlayHost) return;
+    if (!overlayRoot) return;
     if (!target) {
       highlighted = undefined;
-      overlayHost.shadowRoot.querySelector(".highlight").style.display = "none";
+      overlayRoot.querySelector(".highlight").style.display = "none";
       return;
     }
     highlighted = target;
     const rect = target.getBoundingClientRect();
-    const shadow = overlayHost.shadowRoot;
-    const box = shadow.querySelector(".highlight");
+    const box = overlayRoot.querySelector(".highlight");
     box.style.display = "block";
     box.style.left = `${rect.left}px`;
     box.style.top = `${rect.top}px`;
     box.style.width = `${rect.width}px`;
     box.style.height = `${rect.height}px`;
-    shadow.querySelector(".tag").textContent = target.tagName.toLowerCase();
+    overlayRoot.querySelector(".tag").textContent = target.tagName.toLowerCase();
   }
 
   function onMouseMove(event) { updateHighlight(getTarget(event)); }
@@ -52,9 +53,18 @@
       viewport: { width: window.innerWidth, height: window.innerHeight }
     };
     stopPicker();
-    chrome.runtime.sendMessage(payload, (response) => {
+    chrome.runtime.sendMessage(payload, async (response) => {
       if (chrome.runtime.lastError || !response?.ok) {
-        console.error("スクリーンショットの保存に失敗しました:", response?.error || chrome.runtime.lastError?.message);
+        console.error("画像の取得に失敗しました:", response?.error || chrome.runtime.lastError?.message);
+        return;
+      }
+      try {
+        const blob = await (await fetch(response.dataUrl)).blob();
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": blob })
+        ]);
+      } catch (error) {
+        console.error("クリップボードへのコピーに失敗しました:", error);
       }
     });
   }
@@ -65,14 +75,14 @@
     stopPicker();
     overlayHost = document.createElement("div");
     overlayHost.style.cssText = "all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;";
-    const shadow = overlayHost.attachShadow({ mode: "closed" });
-    shadow.innerHTML = `
+    overlayRoot = overlayHost.attachShadow({ mode: "closed" });
+    overlayRoot.innerHTML = `
       <style>
         .highlight { position: fixed; box-sizing: border-box; border: 2px solid #7c5cff; background: rgba(124,92,255,.12); border-radius: 3px; }
         .tag { position: absolute; top: -23px; left: -2px; padding: 3px 7px; border-radius: 4px 4px 0 0; background: #7c5cff; color: white; font: 12px/17px -apple-system,BlinkMacSystemFont,sans-serif; }
         .hint { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); padding: 9px 14px; border-radius: 8px; background: #222; color: white; box-shadow: 0 3px 16px #0004; font: 13px/18px -apple-system,BlinkMacSystemFont,sans-serif; }
       </style>
-      <div class="hint">撮影する要素をクリック · Escでキャンセル</div>
+      <div class="hint">コピーする要素をクリック · Escでキャンセル</div>
       <div class="highlight"><span class="tag"></span></div>`;
     document.documentElement.append(overlayHost);
     document.addEventListener("mousemove", onMouseMove, true);

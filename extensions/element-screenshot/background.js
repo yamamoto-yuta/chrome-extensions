@@ -22,6 +22,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const right = Math.min(image.width, Math.ceil((rect.left + rect.width) * scaleX));
       const bottom = Math.min(image.height, Math.ceil((rect.top + rect.height) * scaleY));
       if (right <= left || bottom <= top) throw new Error("選択範囲が画面内にありません。");
+
       const canvas = new OffscreenCanvas(right - left, bottom - top);
       canvas.getContext("2d").drawImage(image, left, top, right - left, bottom - top, 0, 0, right - left, bottom - top);
       const png = await canvas.convertToBlob({ type: "image/png" });
@@ -30,12 +31,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       for (let offset = 0; offset < bytes.length; offset += 0x8000) {
         binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
       }
-      const dataUrl = `data:image/png;base64,${btoa(binary)}`;
-      const filename = `element-screenshot-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
-      await chrome.downloads.download({ url: dataUrl, filename, saveAs: true });
-      sendResponse({ ok: true });
+      sendResponse({ ok: true, dataUrl: `data:image/png;base64,${btoa(binary)}` });
     } catch (error) {
-      console.error("スクリーンショットを保存できませんでした:", error);
+      console.error("画像の切り出しに失敗しました:", error);
       sendResponse({ ok: false, error: error.message });
     }
   })();
