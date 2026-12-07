@@ -7,12 +7,16 @@
 ```
 chrome-extensions/
   ├─ extensions/
-  │  └─ page-info-copy/
+  │  ├─ page-info-copy/
   │     ├─ manifest.json
   │     ├─ popup.html
   │     ├─ popup.js
   │     ├─ popup.css
   │     └─ icons/
+  │  └─ element-screenshot/
+  │     ├─ manifest.json
+  │     ├─ background.js
+  │     └─ content.js
   └─ README.md
 ```
 

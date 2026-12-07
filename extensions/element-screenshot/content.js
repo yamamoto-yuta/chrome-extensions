@@ -1,0 +1,86 @@
+(() => {
+  if (window.__elementScreenshotPickerInstalled) return;
+  window.__elementScreenshotPickerInstalled = true;
+  let overlayHost;
+  let highlighted;
+
+  function stopPicker() {
+    overlayHost?.remove();
+    overlayHost = undefined;
+    highlighted = undefined;
+    document.removeEventListener("mousemove", onMouseMove, true);
+    document.removeEventListener("click", onClick, true);
+    document.removeEventListener("keydown", onKeyDown, true);
+  }
+
+  function getTarget(event) {
+    if (overlayHost?.contains(event.target)) return null;
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    return !target || target === document.documentElement || target === document.body ? null : target;
+  }
+
+  function updateHighlight(target) {
+    if (!overlayHost) return;
+    if (!target) {
+      highlighted = undefined;
+      overlayHost.shadowRoot.querySelector(".highlight").style.display = "none";
+      return;
+    }
+    highlighted = target;
+    const rect = target.getBoundingClientRect();
+    const shadow = overlayHost.shadowRoot;
+    const box = shadow.querySelector(".highlight");
+    box.style.display = "block";
+    box.style.left = `${rect.left}px`;
+    box.style.top = `${rect.top}px`;
+    box.style.width = `${rect.width}px`;
+    box.style.height = `${rect.height}px`;
+    shadow.querySelector(".tag").textContent = target.tagName.toLowerCase();
+  }
+
+  function onMouseMove(event) { updateHighlight(getTarget(event)); }
+
+  function onClick(event) {
+    const target = getTarget(event);
+    if (!target) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const rect = target.getBoundingClientRect();
+    const payload = {
+      type: "CAPTURE_ELEMENT",
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      viewport: { width: window.innerWidth, height: window.innerHeight }
+    };
+    stopPicker();
+    chrome.runtime.sendMessage(payload, (response) => {
+      if (chrome.runtime.lastError || !response?.ok) {
+        console.error("スクリーンショットの保存に失敗しました:", response?.error || chrome.runtime.lastError?.message);
+      }
+    });
+  }
+
+  function onKeyDown(event) { if (event.key === "Escape") stopPicker(); }
+
+  function startPicker() {
+    stopPicker();
+    overlayHost = document.createElement("div");
+    overlayHost.style.cssText = "all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;";
+    const shadow = overlayHost.attachShadow({ mode: "closed" });
+    shadow.innerHTML = `
+      <style>
+        .highlight { position: fixed; box-sizing: border-box; border: 2px solid #7c5cff; background: rgba(124,92,255,.12); border-radius: 3px; }
+        .tag { position: absolute; top: -23px; left: -2px; padding: 3px 7px; border-radius: 4px 4px 0 0; background: #7c5cff; color: white; font: 12px/17px -apple-system,BlinkMacSystemFont,sans-serif; }
+        .hint { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); padding: 9px 14px; border-radius: 8px; background: #222; color: white; box-shadow: 0 3px 16px #0004; font: 13px/18px -apple-system,BlinkMacSystemFont,sans-serif; }
+      </style>
+      <div class="hint">撮影する要素をクリック · Escでキャンセル</div>
+      <div class="highlight"><span class="tag"></span></div>`;
+    document.documentElement.append(overlayHost);
+    document.addEventListener("mousemove", onMouseMove, true);
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("keydown", onKeyDown, true);
+  }
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message.type === "START_ELEMENT_PICKER") startPicker();
+  });
+})();
