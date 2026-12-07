@@ -4,33 +4,39 @@
   let overlayHost;
   let overlayRoot;
   let highlighted;
+  let pointerPosition;
+  let refreshFrame = 0;
 
   function stopPicker() {
     overlayHost?.remove();
     overlayHost = undefined;
     overlayRoot = undefined;
     highlighted = undefined;
+    pointerPosition = undefined;
+    if (refreshFrame) cancelAnimationFrame(refreshFrame);
+    refreshFrame = 0;
     document.removeEventListener("mousemove", onMouseMove, true);
     document.removeEventListener("click", onClick, true);
     document.removeEventListener("keydown", onKeyDown, true);
+    document.removeEventListener("scroll", onViewportChange, true);
+    window.removeEventListener("resize", onViewportChange);
   }
 
-  function getTarget(event) {
-    if (overlayHost?.contains(event.target)) return null;
-    const target = document.elementFromPoint(event.clientX, event.clientY);
+  function getTargetAt(x, y) {
+    const target = document.elementFromPoint(x, y);
     return !target || target === document.documentElement || target === document.body ? null : target;
   }
 
   function updateHighlight(target) {
     if (!overlayRoot) return;
+    const box = overlayRoot.querySelector(".highlight");
     if (!target) {
       highlighted = undefined;
-      overlayRoot.querySelector(".highlight").style.display = "none";
+      box.style.display = "none";
       return;
     }
     highlighted = target;
     const rect = target.getBoundingClientRect();
-    const box = overlayRoot.querySelector(".highlight");
     box.style.display = "block";
     box.style.left = `${rect.left}px`;
     box.style.top = `${rect.top}px`;
@@ -39,13 +45,31 @@
     overlayRoot.querySelector(".tag").textContent = target.tagName.toLowerCase();
   }
 
-  function onMouseMove(event) { updateHighlight(getTarget(event)); }
+  function refreshHighlight() {
+    if (!pointerPosition || !overlayRoot) return;
+    updateHighlight(getTargetAt(pointerPosition.x, pointerPosition.y));
+  }
+
+  function onMouseMove(event) {
+    pointerPosition = { x: event.clientX, y: event.clientY };
+    refreshHighlight();
+  }
+
+  function onViewportChange() {
+    if (!pointerPosition || !overlayRoot || refreshFrame) return;
+    refreshFrame = requestAnimationFrame(() => {
+      refreshFrame = 0;
+      refreshHighlight();
+    });
+  }
 
   function onClick(event) {
-    const target = getTarget(event);
+    const target = getTargetAt(event.clientX, event.clientY);
     if (!target) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    pointerPosition = { x: event.clientX, y: event.clientY };
+    updateHighlight(target);
     const rect = target.getBoundingClientRect();
     const payload = {
       type: "CAPTURE_ELEMENT",
@@ -88,6 +112,8 @@
     document.addEventListener("mousemove", onMouseMove, true);
     document.addEventListener("click", onClick, true);
     document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("scroll", onViewportChange, true);
+    window.addEventListener("resize", onViewportChange);
   }
 
   chrome.runtime.onMessage.addListener((message) => {
